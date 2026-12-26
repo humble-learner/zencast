@@ -44,6 +44,8 @@ public sealed class TizenPlayerBackend : IMediaPlayerBackend, IDisposable
     private bool _muted;
     private string? _lastError;
     private bool _displayLocked;
+    private bool _wasPlayingBeforeAppPause;
+    private DateTimeOffset _lastResumeRecoveryUtc = DateTimeOffset.MinValue;
 
     private bool _isPhotoMode;
     private CancellationTokenSource? _photoCts;
@@ -694,8 +696,20 @@ public sealed class TizenPlayerBackend : IMediaPlayerBackend, IDisposable
         _positionPollTimer = null;
     }
 
-    public void EnsureDisplayVisibleIfPlaying()
+    /// <summary>
+    /// Called on the UI thread when the app loses the foreground, which on a
+    /// Samsung TV also happens when the TV is switched off with Zencast open.
+    /// Pause playback ourselves instead of leaving the native player running
+    /// against a display surface the system is about to tear down, and drop
+    /// the keep-screen-on lock so it cannot outlive the power cycle.
+    /// </summary>
+    public void OnAppPaused()
     {
+        _wasPlayingBeforeAppPause = false;
+        _lastResumeRecoveryUtc = DateTimeOffset.MinValue;
+        StopPositionPolling();
+        TryKeepScreenOn(false);
+
         lock (_lock)
         {
             if (_isPhotoMode)
@@ -705,22 +719,238 @@ public sealed class TizenPlayerBackend : IMediaPlayerBackend, IDisposable
         }
 
         if (_player is null) return;
-        var state = _player.State;
-        if (state != PlayerState.Playing && state != PlayerState.Paused)
-        {
-            return;
-        }
 
         try
         {
-            _player.DisplaySettings.Mode = PlayerDisplayMode.LetterBox;
-            _player.DisplaySettings.IsVisible = true;
-            NotifyVideoDimensionsIfAvailable();
+            if (_player.State == PlayerState.Playing)
+            {
+                RefreshCachedPositionOnUiThread();
+                _player.Pause();
+                _wasPlayingBeforeAppPause = true;
+                lock (_lock)
+                {
+                    _state = PlaybackTransportState.PausedPlayback;
+                }
+
+                _logs.Info("TizenPlayer", "Playback paused for app pause / TV power off");
+                NotifyStatus(ZencastStrings.StatusPaused(CurrentLanguage), isError: false);
+                NotifyState(PlaybackTransportState.PausedPlayback, ZencastStrings.StatusPaused(CurrentLanguage));
+            }
         }
         catch (Exception ex)
         {
-            _logs.Warn("TizenPlayer", $"Resume display surface warning: {ex.Message}");
+            _logs.Warn("TizenPlayer", $"Pause on app pause warning: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Called on the UI thread when the app returns to the foreground, e.g.
+    /// the TV is switched back on with Zencast still open. The system may
+    /// have moved the native player to Paused, Ready or Idle while the app
+    /// was suspended, and the old display surface may be gone. Rebind the
+    /// display and restart playback if it was playing; if the player is
+    /// dead, reset to standby instead of leaving the UI in its transparent
+    /// video mode over a black surface.
+    /// Returns true when a live video (or photo / prepared media) remains,
+    /// false when the caller should fall back to the standby screen.
+    /// </summary>
+    public bool RecoverAfterAppResume()
+    {
+        var wasPlaying = _wasPlayingBeforeAppPause;
+        _wasPlayingBeforeAppPause = false;
+
+        // OnAppControlReceived and OnResume can both fire for one return
+        // to the foreground; the second call within a short window would
+        // only rebind the surface again and flicker.
+        var now = DateTimeOffset.UtcNow;
+        if (!wasPlaying && (now - _lastResumeRecoveryUtc).TotalMilliseconds < 1500)
+        {
+            lock (_lock)
+            {
+                return _isPhotoMode ||
+                    _state == PlaybackTransportState.Playing ||
+                    _state == PlaybackTransportState.PausedPlayback;
+            }
+        }
+
+        _lastResumeRecoveryUtc = now;
+
+        bool photoMode;
+        PlaybackTransportState transportState;
+        lock (_lock)
+        {
+            photoMode = _isPhotoMode;
+            transportState = _state;
+        }
+
+        if (photoMode)
+        {
+            TryKeepScreenOn(true);
+            return true;
+        }
+
+        if (_player is null)
+        {
+            return false;
+        }
+
+        var videoWasActive =
+            transportState == PlaybackTransportState.Playing ||
+            transportState == PlaybackTransportState.PausedPlayback;
+
+        try
+        {
+            var state = _player.State;
+            _logs.Info("TizenPlayer", $"Resume recovery: player state={state}, transport={transportState}, wasPlaying={wasPlaying}");
+
+            switch (state)
+            {
+                case PlayerState.Playing:
+                    RebindDisplaySurface();
+                    TryKeepScreenOn(true);
+                    StartPositionPolling();
+                    return true;
+
+                case PlayerState.Paused:
+                    RebindDisplaySurface();
+                    if (wasPlaying)
+                    {
+                        _player.Start();
+                        lock (_lock)
+                        {
+                            _state = PlaybackTransportState.Playing;
+                        }
+
+                        _logs.Info("TizenPlayer", "Playback resumed after app resume");
+                        StartPositionPolling();
+                        TryKeepScreenOn(true);
+                        NotifyState(PlaybackTransportState.Playing, ZencastStrings.StatusPlaying(CurrentLanguage));
+                    }
+                    else
+                    {
+                        // A paused surface often comes back black after a
+                        // power cycle; seeking to the current position
+                        // forces the decoder to present a fresh frame.
+                        _ = RedrawPausedFrameAsync();
+                    }
+
+                    return true;
+
+                case PlayerState.Ready when videoWasActive:
+                    // Video interruption (TV power off, another app taking
+                    // the decoder) can leave a playing/paused stream in
+                    // Ready. It is still prepared, so start it again
+                    // instead of showing the transparent video layer.
+                    RebindDisplaySurface();
+                    _player.Start();
+                    if (wasPlaying || transportState == PlaybackTransportState.Playing)
+                    {
+                        lock (_lock)
+                        {
+                            _state = PlaybackTransportState.Playing;
+                        }
+
+                        StartPositionPolling();
+                        TryKeepScreenOn(true);
+                        NotifyState(PlaybackTransportState.Playing, ZencastStrings.StatusPlaying(CurrentLanguage));
+                    }
+                    else
+                    {
+                        _player.Pause();
+                        lock (_lock)
+                        {
+                            _state = PlaybackTransportState.PausedPlayback;
+                        }
+                    }
+
+                    _logs.Info("TizenPlayer", "Playback recovered from Ready after app resume");
+                    return true;
+
+                case PlayerState.Ready:
+                    // Prepared media that has not started yet (a cast is
+                    // still loading); leave it for the pending Play.
+                    return true;
+
+                default:
+                    // Idle (or anything unexpected): the stream is gone.
+                    if (videoWasActive)
+                    {
+                        ResetToStandbyAfterInterruption("player idle on resume");
+                    }
+
+                    return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logs.Warn("TizenPlayer", $"Resume recovery failed: {ex.Message}");
+            if (videoWasActive)
+            {
+                try
+                {
+                    ResetToStandbyAfterInterruption("resume recovery error");
+                }
+                catch
+                {
+                    // The caller still falls back to the standby screen.
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private void RebindDisplaySurface()
+    {
+        if (_player is null) return;
+
+        _player.Display = new Tizen.Multimedia.Display(_window);
+        _player.DisplaySettings.Mode = PlayerDisplayMode.LetterBox;
+        _player.DisplaySettings.IsVisible = false;
+        _player.DisplaySettings.IsVisible = true;
+        NotifyVideoDimensionsIfAvailable();
+    }
+
+    private async Task RedrawPausedFrameAsync()
+    {
+        try
+        {
+            TimeSpan position;
+            lock (_lock)
+            {
+                position = _cachedPosition;
+            }
+
+            await RunOnUiThreadAsync(async () =>
+            {
+                if (_player is not null && _player.State == PlayerState.Paused)
+                {
+                    var ms = (int)Math.Max(0, position.TotalMilliseconds);
+                    await _player.SetPlayPositionAsync(ms, false);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logs.Warn("TizenPlayer", $"Paused frame redraw warning: {ex.Message}");
+        }
+    }
+
+    private void ResetToStandbyAfterInterruption(string reason)
+    {
+        ResetPlayerToIdleOnUiThread();
+        lock (_lock)
+        {
+            _state = PlaybackTransportState.Stopped;
+        }
+
+        var stoppedText = ZencastStrings.StatusStoppedStandby(CurrentLanguage);
+        _logs.Info("TizenPlayer", $"Playback reset to standby ({reason})");
+        NotifyLoading(false, null, null);
+        TryKeepScreenOn(false);
+        NotifyVideoActive(false);
+        NotifyStatus(stoppedText, isError: false);
+        NotifyState(PlaybackTransportState.Stopped, stoppedText);
     }
 
     private bool ClearPhotoModeState()
@@ -797,6 +1027,16 @@ public sealed class TizenPlayerBackend : IMediaPlayerBackend, IDisposable
                 epoch = _playbackEpoch;
             }
             _ = Task.Run(() => HandlePlayerErrorAsync(epoch, msg));
+        };
+
+        player.PlaybackInterrupted += (_, e) =>
+        {
+            long epoch;
+            lock (_lock)
+            {
+                epoch = _playbackEpoch;
+            }
+            _ = Task.Run(() => HandlePlaybackInterruptedAsync(epoch, $"{e.Reason}"));
         };
 
         _player = player;
@@ -1029,6 +1269,72 @@ public sealed class TizenPlayerBackend : IMediaPlayerBackend, IDisposable
         catch (Exception ex)
         {
             _logs.Warn("TizenPlayer", $"ErrorOccurred cleanup error: {ex.Message}");
+        }
+    }
+
+    private async Task HandlePlaybackInterruptedAsync(long eventEpoch, string reason)
+    {
+        try
+        {
+            await _controlLock.WaitAsync();
+            try
+            {
+                PlaybackTransportState transportState;
+                lock (_lock)
+                {
+                    if (eventEpoch != _playbackEpoch || _isPhotoMode)
+                    {
+                        return;
+                    }
+
+                    transportState = _state;
+                }
+
+                // Only a stream the UI believes is on screen can leave a
+                // black transparent layer behind; a prepared-but-not-started
+                // cast is left alone for its pending Play command.
+                if (transportState != PlaybackTransportState.Playing &&
+                    transportState != PlaybackTransportState.PausedPlayback)
+                {
+                    _logs.Info("TizenPlayer", $"Playback interrupted ({reason}) before playback started; ignoring");
+                    return;
+                }
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    var state = _player?.State;
+                    _logs.Info("TizenPlayer", $"Playback interrupted ({reason}), player state={state}");
+
+                    if (state == PlayerState.Paused)
+                    {
+                        RefreshCachedPositionOnUiThread();
+                        StopPositionPolling();
+                        lock (_lock)
+                        {
+                            _state = PlaybackTransportState.PausedPlayback;
+                        }
+
+                        NotifyState(PlaybackTransportState.PausedPlayback, ZencastStrings.StatusPaused(CurrentLanguage));
+                    }
+                    else if (state != PlayerState.Playing && state != PlayerState.Ready)
+                    {
+                        // Idle: the decoder was taken away (TV power off,
+                        // another app). Ready is recoverable on resume and
+                        // is handled in RecoverAfterAppResume.
+                        ResetToStandbyAfterInterruption($"playback interrupted: {reason}");
+                    }
+
+                    return Task.CompletedTask;
+                });
+            }
+            finally
+            {
+                _controlLock.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logs.Warn("TizenPlayer", $"PlaybackInterrupted cleanup error: {ex.Message}");
         }
     }
 

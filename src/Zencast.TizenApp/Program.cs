@@ -43,10 +43,12 @@ internal sealed class Program : NUIApplication
     private System.Threading.Timer? _shimmerTimer;
     private System.Threading.Timer? _loadingCopyTimer;
     private System.Threading.Timer? _speedBadgeTimer;
+    private System.Threading.Timer? _resumeRefreshTimer;
 
     private bool _isVideoActive;
     private bool _isPhotoActive;
     private bool _isBackgrounded;
+    private bool _needsResumeRecovery;
     private DateTimeOffset _lastForegroundRequestUtc = DateTimeOffset.MinValue;
     private int _currentVideoWidth;
     private int _currentVideoHeight;
@@ -851,6 +853,7 @@ internal sealed class Program : NUIApplication
                 _window.BackgroundColor = PhotoBackgroundColor;
             }
             _standbyView?.Hide();
+            _photoView?.Reshow();
             return;
         }
 
@@ -1147,12 +1150,31 @@ internal sealed class Program : NUIApplication
     {
         _logs.Info("Lifecycle", $"AppControl received (op={e?.ReceivedAppControl?.Operation ?? "unknown"})");
         base.OnAppControlReceived(e);
+
+        // After a TV power cycle the app can be brought back through an
+        // app-control launch instead of (or before) OnResume. Run the same
+        // recovery once, whichever callback arrives first; a plain launch
+        // while already in the foreground only re-syncs the screen mode.
+        if (_needsResumeRecovery || _isBackgrounded)
+        {
+            _isBackgrounded = false;
+            RecoverAfterResume("app-control");
+        }
+        else
+        {
+            SyncScreenMode();
+        }
     }
 
     protected override void OnPause()
     {
         _isBackgrounded = true;
+        _needsResumeRecovery = true;
         _logs.Info("Lifecycle", "App paused / suspended");
+        // Also fires when the TV is switched off with Zencast open: pause
+        // the native player and release the screen lock before the system
+        // tears the display surface down.
+        _player?.OnAppPaused();
         base.OnPause();
     }
 
@@ -1161,9 +1183,86 @@ internal sealed class Program : NUIApplication
         _isBackgrounded = false;
         _logs.Info("Lifecycle", "App resumed");
         base.OnResume();
+
+        // Always recover, even without a preceding OnPause: a TV power
+        // cycle can freeze and restore the process without delivering the
+        // pause callback first. The backend de-duplicates back-to-back
+        // recoveries (OnAppControlReceived + OnResume) so the video
+        // surface is not rebound twice.
+        RecoverAfterResume("resume");
+    }
+
+    private void RecoverAfterResume(string reason)
+    {
+        _needsResumeRecovery = false;
         ApplyOpaqueWindowState();
+
+        try
+        {
+            _window?.Show();
+            _window?.Raise();
+        }
+        catch (Exception ex)
+        {
+            _logs.Warn("Lifecycle", $"Window show/raise on {reason} failed: {ex.Message}");
+        }
+
+        var videoLive = _player?.RecoverAfterAppResume() ?? false;
+        if (_isVideoActive && !videoLive)
+        {
+            // The player did not survive the suspension. Clear the local
+            // flag synchronously (the backend's notification is posted to
+            // the UI queue) so SyncScreenMode below shows the standby
+            // screen instead of re-applying the transparent video layer
+            // over a dead black surface.
+            _isVideoActive = false;
+            HideOsd();
+            SyncSpeedBadgeState();
+        }
+
         SyncScreenMode();
-        _player?.EnsureDisplayVisibleIfPlaying();
+
+        if (_isVideoActive)
+        {
+            // Prove the screen is alive; stays up while paused, auto-hides
+            // while playing.
+            ShowOsdTransient();
+            SyncSpeedBadgeState();
+        }
+
+        _logs.Info(
+            "Lifecycle",
+            $"Resume recovery ({reason}): videoActive={_isVideoActive}, photoActive={_isPhotoActive}, loading={_isLoading}, videoLive={videoLive}");
+
+        ScheduleResumeRefresh();
+    }
+
+    private void ScheduleResumeRefresh()
+    {
+        // On TV power-on the compositor may not be ready when OnResume
+        // runs, so the first screen-mode sync can be lost and leave a
+        // black window. Re-assert the UI layer once shortly after, unless
+        // the user has already sent the app to the background again.
+        _resumeRefreshTimer?.Dispose();
+        _resumeRefreshTimer = new System.Threading.Timer(_ =>
+        {
+            PostToUi(() =>
+            {
+                if (_isBackgrounded) return;
+                ApplyOpaqueWindowState();
+                try
+                {
+                    _window?.Show();
+                    _window?.Raise();
+                }
+                catch (Exception ex)
+                {
+                    _logs.Warn("Lifecycle", $"Window show/raise on resume refresh failed: {ex.Message}");
+                }
+
+                SyncScreenMode();
+            });
+        }, null, 600, Timeout.Infinite);
     }
 
     protected override void OnTerminate()
@@ -1183,6 +1282,8 @@ internal sealed class Program : NUIApplication
 
         _settingsView?.Hide();
         HideOsd();
+        _resumeRefreshTimer?.Dispose();
+        _resumeRefreshTimer = null;
         _photoInfoAutoHideTimer?.Dispose();
         _photoInfoAutoHideTimer = null;
         StopLoadingTimers();

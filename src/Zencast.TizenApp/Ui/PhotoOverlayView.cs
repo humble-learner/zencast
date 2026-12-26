@@ -209,6 +209,17 @@ internal sealed class PhotoOverlayView
         }
     }
 
+    /// <summary>
+    /// Re-assert visibility after the app returns to the foreground (e.g.
+    /// TV power on) without reloading the photo.
+    /// </summary>
+    public void Reshow()
+    {
+        if (!IsVisible) return;
+        Root.Opacity = 1.0f;
+        Root.Show();
+    }
+
     public void Hide()
     {
         IsVisible = false;
