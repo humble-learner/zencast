@@ -7,6 +7,7 @@
                   multiple="false"
                   taskmanage="true"
                   nodisplay="false"
+                  on-boot="true"
                   launch_mode="single">
     <label>Zencast</label>
     <icon>org.zencast.tv.png</icon>
