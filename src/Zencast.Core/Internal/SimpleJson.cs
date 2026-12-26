@@ -120,7 +120,7 @@ internal static class SimpleJson
         string baseUrl,
         PlaybackInfo playback,
         double speedBytesPerSec = 0,
-        bool showNetworkSpeed = true,
+        bool showNetworkSpeed = false,
         bool humorousBuffering = true,
         string language = LanguageHelper.AutoCode,
         AppLanguage resolvedLanguage = AppLanguage.En)

@@ -53,7 +53,7 @@ internal sealed class Program : NUIApplication
     private int _currentVideoWidth;
     private int _currentVideoHeight;
     private string _deviceName = DefaultDeviceName;
-    private bool _showNetworkSpeed = true;
+    private bool _showNetworkSpeed = false;
     private bool _humorousBuffering = true;
     private string _languagePreference = LanguageHelper.AutoCode;
     private bool _localeSubscribed;
@@ -211,7 +211,10 @@ internal sealed class Program : NUIApplication
     private (string FriendlyName, bool ShowNetworkSpeed, bool HumorousBuffering, string Language) LoadPersistedSettings()
     {
         var name = DefaultDeviceName;
-        var showSpeed = true;
+        // Speed badge is hidden by default. The legacy showNetworkSpeed key
+        // was persisted as true by default, so only the V2 key (written once
+        // the user toggles it under the new default) is honoured.
+        var showSpeed = false;
         var humorous = true;
         var langPref = LanguageHelper.AutoCode;
 
@@ -234,7 +237,7 @@ internal sealed class Program : NUIApplication
                             case "friendlyName" when !string.IsNullOrEmpty(val):
                                 name = val;
                                 break;
-                            case "showNetworkSpeed" when bool.TryParse(val, out var parsedSpeed):
+                            case "showNetworkSpeedV2" when bool.TryParse(val, out var parsedSpeed):
                                 showSpeed = parsedSpeed;
                                 break;
                             case "humorousBuffering" when bool.TryParse(val, out var parsedHumor):
@@ -279,6 +282,7 @@ internal sealed class Program : NUIApplication
             {
                 $"friendlyName={friendlyName}",
                 $"showNetworkSpeed={(showNetworkSpeed ? "true" : "false")}",
+                $"showNetworkSpeedV2={(showNetworkSpeed ? "true" : "false")}",
                 $"humorousBuffering={(humorousBuffering ? "true" : "false")}",
                 $"language={LanguageHelper.NormalizePreference(languagePreference)}"
             };

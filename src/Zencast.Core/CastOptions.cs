@@ -16,7 +16,7 @@ public sealed class CastOptions
     public int HttpPort { get; set; } = 8088;
     public string Udn { get; set; } = $"uuid:{Guid.NewGuid():D}";
     public string? AdvertiseIp { get; set; }
-    public bool ShowNetworkSpeed { get; set; } = true;
+    public bool ShowNetworkSpeed { get; set; } = false;
     public bool HumorousBuffering { get; set; } = true;
     public string Language { get; set; } = LanguageHelper.AutoCode;
 
