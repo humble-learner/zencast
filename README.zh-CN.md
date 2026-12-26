@@ -9,10 +9,10 @@
 把手机里的视频和照片干净地投上三星电视 —— 没有开屏贴片广告、不收费、告别莫名其妙的黑屏报错。
 
 <p>
-  <a href="https://github.com/crazynomad/zencast/releases"><img src="https://img.shields.io/github/v/release/crazynomad/zencast?style=for-the-badge&include_prereleases&label=Latest%20Release&color=0ea5e9" alt="Latest Release" /></a>
+  <a href="https://github.com/humble-learner/zencast/releases"><img src="https://img.shields.io/github/v/release/humble-learner/zencast?style=for-the-badge&include_prereleases&label=Latest%20Release&color=0ea5e9" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/三星电视-2019款及以后%20(Tizen%205.0%2B)-1428a0?style=for-the-badge&logo=samsung&logoColor=white" alt="Samsung TV 2019+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源免费-MIT-10b981?style=for-the-badge" alt="MIT License" /></a>
-  <a href="https://github.com/crazynomad/zencast/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/crazynomad/zencast/build.yml?style=for-the-badge&label=Build" alt="Build" /></a>
+  <a href="https://github.com/humble-learner/zencast/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/humble-learner/zencast/build.yml?style=for-the-badge&label=Build" alt="Build" /></a>
 </p>
 
 [English](README.md) · **简体中文**
@@ -70,7 +70,7 @@
 > [!TIP]
 > **不需要懂编程，也不用装复杂的官方开发软件。** 无论你是 Windows、Mac、安卓手机还是 iPhone，都可以用免费的 **Apps2Samsung** 工具一键装到三星电视上。
 
-1. **下载安装包**：前往 [**GitHub Releases**](https://github.com/crazynomad/zencast/releases) 下载最新的 `.tpk` 文件。
+1. **下载安装包**：前往 [**GitHub Releases**](https://github.com/humble-learner/zencast/releases) 下载最新的 `.tpk` 文件。
 2. **开启电视开发者模式**：
    - 在三星电视进入 **Apps（应用）** 界面。
    - 用遥控器连续按 **`1` `2` `3` `4` `5`**。

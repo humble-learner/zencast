@@ -33,3 +33,4 @@
   - 修复海外 `akamaized.net` 误注 B 站 Referer 与 `.m3u8` Gzip/Deflate 解压兼容；
   - 极简客厅待机页 + 二级「设置与调试」浮层（遥控器 `OK / ▲ / 菜单` 呼出，支持设备名称预设切换、原生软键盘自由改名、网速/幽默文案/语言直控，以及收纳 `/cast` 二维码与局域网诊断）；
   - 打通 `v*` tag 自动校验并发布 GitHub Release（挂载 `.tpk` + `SHA256SUMS.txt`）及英文主 `README.md` / 中文 `README.zh-CN.md`。
+- **v0.3.1**：修复开着 Zencast 时关机再开机黑屏——暂停时主动停播放器并释放屏幕锁，恢复时重绑视频层并续播，播放器被系统回收（Idle）则退回待机页；补 `PlaybackInterrupted` 中断处理。

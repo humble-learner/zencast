@@ -51,10 +51,10 @@ public static class UpnpDescriptions
     <deviceType>{MediaRendererDeviceType}</deviceType>
     <friendlyName>{friendlyName}</friendlyName>
     <manufacturer>{manufacturer}</manufacturer>
-    <manufacturerURL>https://github.com/crazynomad/zencast</manufacturerURL>
+    <manufacturerURL>https://github.com/humble-learner/zencast</manufacturerURL>
     <modelDescription>Zencast Open-Source DLNA MediaRenderer</modelDescription>
     <modelName>{modelName}</modelName>
-    <modelNumber>0.3.0</modelNumber>
+    <modelNumber>0.3.1</modelNumber>
     <UDN>{udn}</UDN>
     <serviceList>
       <service>

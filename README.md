@@ -9,10 +9,10 @@
 Cast videos and photos from your phone to your Samsung TV cleanly — no pre-roll ads, no paywalls, no mysterious playback errors.
 
 <p>
-  <a href="https://github.com/crazynomad/zencast/releases"><img src="https://img.shields.io/github/v/release/crazynomad/zencast?style=for-the-badge&include_prereleases&label=Latest%20Release&color=0ea5e9" alt="Latest Release" /></a>
+  <a href="https://github.com/humble-learner/zencast/releases"><img src="https://img.shields.io/github/v/release/humble-learner/zencast?style=for-the-badge&include_prereleases&label=Latest%20Release&color=0ea5e9" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Samsung%20TV-2019%2B%20(Tizen%205.0%2B)-1428a0?style=for-the-badge&logo=samsung&logoColor=white" alt="Samsung TV 2019+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Free%20%26%20Open%20Source-MIT-10b981?style=for-the-badge" alt="Free & Open Source" /></a>
-  <a href="https://github.com/crazynomad/zencast/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/crazynomad/zencast/build.yml?style=for-the-badge&label=Build" alt="Build" /></a>
+  <a href="https://github.com/humble-learner/zencast/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/humble-learner/zencast/build.yml?style=for-the-badge&label=Build" alt="Build" /></a>
 </p>
 
 **English** · [简体中文](README.zh-CN.md)
@@ -68,7 +68,7 @@ Cast photos directly from supported Android galleries, cloud drives, or DLNA app
 > [!TIP]
 > **No computer skills or heavy developer tools required.** You can install Zencast onto your Samsung TV from a Windows PC, Mac, Linux, Android phone, or iPhone using the free **Apps2Samsung** tool.
 
-1. **Download Zencast**: Grab the latest `.tpk` file from [**GitHub Releases**](https://github.com/crazynomad/zencast/releases).
+1. **Download Zencast**: Grab the latest `.tpk` file from [**GitHub Releases**](https://github.com/humble-learner/zencast/releases).
 2. **Turn on Developer Mode on your TV**:
    - Open **Apps** on your Samsung TV.
    - Using your remote, press **`1` `2` `3` `4` `5`**.
