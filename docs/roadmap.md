@@ -2,6 +2,8 @@
 
 本文档记录 Zencast 面向普通客厅用户的体验打磨想法与后续版本规划。
 
+> **版本规则**：每次修改（代码、manifest 或功能文档）都必须把小版本号 +1（`0.3.1` → `0.3.2` → …），同步更新 `tizen-manifest.xml` 的 `version` 与 DLNA 设备描述的 `modelNumber`，并在下方里程碑补一条记录。
+
 ---
 
 ## 待实现（v0.4.0 候选）
@@ -34,3 +36,4 @@
   - 极简客厅待机页 + 二级「设置与调试」浮层（遥控器 `OK / ▲ / 菜单` 呼出，支持设备名称预设切换、原生软键盘自由改名、网速/幽默文案/语言直控，以及收纳 `/cast` 二维码与局域网诊断）；
   - 打通 `v*` tag 自动校验并发布 GitHub Release（挂载 `.tpk` + `SHA256SUMS.txt`）及英文主 `README.md` / 中文 `README.zh-CN.md`。
 - **v0.3.1**：修复开着 Zencast 时关机再开机黑屏——暂停时主动停播放器并释放屏幕锁，恢复时重绑视频层并续播，播放器被系统回收（Idle）则退回待机页；补 `PlaybackInterrupted` 中断处理。
+- **v0.3.2**：manifest 加 `on-boot="true"`，冷启动自动拉起 Zencast（需 Partner 签名，Apps2Samsung 会自动识别）；确立每次修改小版本号 +1 的版本规则。
