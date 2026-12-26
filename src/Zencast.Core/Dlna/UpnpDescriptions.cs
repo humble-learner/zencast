@@ -54,7 +54,7 @@ public static class UpnpDescriptions
     <manufacturerURL>https://github.com/humble-learner/zencast</manufacturerURL>
     <modelDescription>Zencast Open-Source DLNA MediaRenderer</modelDescription>
     <modelName>{modelName}</modelName>
-    <modelNumber>0.3.3</modelNumber>
+    <modelNumber>0.3.4</modelNumber>
     <UDN>{udn}</UDN>
     <serviceList>
       <service>

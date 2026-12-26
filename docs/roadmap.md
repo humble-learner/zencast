@@ -38,3 +38,4 @@
 - **v0.3.1**：修复开着 Zencast 时关机再开机黑屏——暂停时主动停播放器并释放屏幕锁，恢复时重绑视频层并续播，播放器被系统回收（Idle）则退回待机页；补 `PlaybackInterrupted` 中断处理。
 - **v0.3.2**：manifest 加 `on-boot="true"`，冷启动自动拉起 Zencast（需 Partner 签名，Apps2Samsung 会自动识别）；确立每次修改小版本号 +1 的版本规则。
 - **v0.3.3**：投屏时右上角下载速度徽标默认隐藏（旧版存下的默认开启值不再生效），需要时可在设置/网页/遥控器 Info 键手动打开。
+- **v0.3.4**：CI 改为 push main 时按 manifest 版本自动发布 GitHub Release（挂 .tpk 与 SHA256SUMS），Apps2Samsung 添加仓库链接即可安装/更新。
